@@ -16,8 +16,7 @@ CASE
 END AS new_salary,
 CASE dept_id 
     WHEN 6 THEN salary * .10
+    ELSE 0
 END AS bonus
 FROM employee_salary
 WHERE salary > 50000
-
-
