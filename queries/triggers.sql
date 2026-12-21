@@ -92,3 +92,77 @@ SHOW CREATE TRIGGER trg_salary_after_update;
 DROP TRIGGER IF EXISTS trg_salary_after_update;
 DROP TABLE IF EXISTS salary_practice, salary_log;
 
+-- EVENTS: code that runs on a schedule (triggers react to row changes, events react to the clock)
+
+-- 7. EVENT SETUP
+-- Check that the event scheduler is ON, otherwise no event will run
+SHOW VARIABLES LIKE 'event_scheduler';
+
+CREATE TABLE event_log (
+    log_id INT AUTO_INCREMENT PRIMARY KEY,
+    message VARCHAR(100),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. ONE-TIME EVENT
+-- Runs once, 10 seconds from now, and is then deleted automatically
+CREATE EVENT evt_one_time
+ON SCHEDULE AT CURRENT_TIMESTAMP + INTERVAL 10 SECOND
+DO
+    INSERT INTO event_log(message) VALUES ('One-time event ran');
+
+SELECT * FROM event_log;
+
+-- 9. REPEATING EVENT
+-- Runs every 5 seconds and stops after 1 minute (ENDS), so it does not run forever
+CREATE EVENT evt_every_five_seconds
+ON SCHEDULE EVERY 5 SECOND STARTS CURRENT_TIMESTAMP ENDS CURRENT_TIMESTAMP + INTERVAL 1 MINUTE
+DO
+    INSERT INTO event_log(message) VALUES ('Repeating event ran');  
+
+SELECT * FROM event_log;
+
+
+-- 10. DAILY EVENT WITH SEVERAL STATEMENTS
+-- Create salary_snapshot: one row per department per day
+CREATE TABLE salary_snapshot (
+    dept_id INT,
+    total_salary INT,
+    snapshot_date DATE,
+    total_employees INT
+);
+
+-- Runs every night at 02:00
+-- Saves the salary totals per department, then deletes snapshots older than 30 days
+DELIMITER $$
+CREATE EVENT evt_daily_salary_snapshot
+ON SCHEDULE EVERY 1 DAY
+STARTS CURRENT_DATE + INTERVAL 1 DAY + INTERVAL 2 HOUR
+DO
+BEGIN
+    INSERT INTO salary_snapshot(dept_id, total_salary, snapshot_date, total_employees)
+    SELECT dept_id, SUM(salary), CURRENT_DATE, COUNT(*)
+    FROM employee_salary
+    GROUP BY dept_id;
+
+    DELETE FROM salary_snapshot WHERE snapshot_date < CURRENT_DATE - INTERVAL 30 DAY;
+END$$
+DELIMITER ;
+-- Test: change the schedule to start now instead of waiting for the night
+ALTER EVENT evt_daily_salary_snapshot
+ON SCHEDULE EVERY 1 DAY STARTS CURRENT_TIMESTAMP;
+SELECT * FROM salary_snapshot;
+
+-- 11. MANAGE EVENTS
+-- List all events in the database
+SHOW EVENTS;
+SHOW CREATE EVENT evt_daily_salary_snapshot;
+ALTER EVENT evt_daily_salary_snapshot DISABLE;
+ALTER EVENT evt_daily_salary_snapshot ENABLE;
+
+-- 12. CLEAN UP
+-- Drop the event first, then its tables (dropping a table does NOT drop the events that use it)
+DROP EVENT IF EXISTS evt_daily_salary_snapshot;
+DROP EVENT IF EXISTS evt_one_time;
+DROP TABLE IF EXISTS salary_snapshot, event_log;
+DROP EVENT IF EXISTS evt_every_5_seconds;
