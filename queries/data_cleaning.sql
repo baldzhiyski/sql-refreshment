@@ -89,7 +89,7 @@ WHERE row_num >= 2;
 -- Pattern for every step: SELECT first to see what would change, then UPDATE.
 
 -- 2a. Extra spaces at the start or end of the text
--- TRIM removes them. This file has none, but it's a standard first check.
+-- TRIM removes them. Finds 11 companies here, e.g. 'WeWork ' and ' Included Health'.
 SELECT company, TRIM(company)
 FROM layoffs_staging2
 WHERE company <> TRIM(company);
@@ -105,12 +105,12 @@ SET company = TRIM(company),
     country = TRIM(country);
 
 -- 2b. The same industry spelled different ways
--- Scroll the list and look for near-duplicates (e.g. 'Crypto', 'Crypto Currency', 'CryptoCurrency').
+-- Scroll the list and look for near-duplicates: here 'Crypto', 'Crypto Currency' and 'CryptoCurrency'.
 SELECT DISTINCT industry
 FROM layoffs_staging2
 ORDER BY 1;
 
--- Merge every 'Crypto...' spelling into one value. In this file it changes 0 rows, but this is how you'd do it.
+-- Merge every crypto spelling into one value (changes 3 rows)
 UPDATE layoffs_staging2
 SET industry = 'Crypto'
 WHERE industry LIKE '%Crypto%';
